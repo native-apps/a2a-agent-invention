@@ -189,6 +189,8 @@ export interface Ai {
     model: string,
     inputs: {
       messages?: Array<{ role: string; content: string }>;
+      /** Embedding models: the texts to embed. */
+      input?: string[];
       max_tokens?: number;
       temperature?: number;
       /** Function/tool calling — OpenAI-compatible format. GLM-4.7-Flash supports this. */
@@ -202,6 +204,8 @@ export interface Ai {
       }>;
     },
   ): Promise<unknown>;
+  /** An embedding call: one vector per input, in input order. */
+  run(model: string, inputs: { input: string[] }): Promise<{ data?: Array<{ embedding?: number[] }> }>;
 }
 
 export interface Env {
@@ -227,6 +231,7 @@ export interface Env {
   MOTHER_BRAIN_USER_TOKEN?: string;
   VOYAGE_API_KEY: string;
   EMBEDDING_MODEL?: string; // defaults to "voyage-4-large"
+  EMBEDDING_PROVIDER?: string; // "embeddinggemma" = EmbeddingGemma 2 on Workers AI (no key needed)
   AI_MODEL?: string; // defaults to "default" (MB Gateway routes to user's active LLM)
 
   // ── Cloudflare Workers AI Model (Offline Fallback) ──

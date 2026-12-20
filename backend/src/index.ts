@@ -1396,6 +1396,8 @@ app.post("/", async (c) => {
           visitorId,
           env.VOYAGE_API_KEY,
           env.EMBEDDING_MODEL,
+          env.AI,
+          env.EMBEDDING_PROVIDER,
           env.AI_MODEL,
           // Offline fallback config — queries the PROJECT's Supabase directly
           // when the MCP Gateway is unreachable. All optional; if MB_* vars
@@ -1407,6 +1409,7 @@ app.post("/", async (c) => {
             voyageApiKey: env.VOYAGE_API_KEY,
             embeddingModel: env.EMBEDDING_MODEL,
             ai: env.AI,
+            embeddingProvider: env.EMBEDDING_PROVIDER,
             cfWorkerModel: env.CF_WORKER_MODEL,
             mcpCloudUrl: env.MCP_CLOUD_URL,
             aiApiKey: env.AI_API_KEY,

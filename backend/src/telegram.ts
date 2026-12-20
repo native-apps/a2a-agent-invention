@@ -515,6 +515,8 @@ export async function sweepPendingTelegramTurns(
         vid,
         env.VOYAGE_API_KEY,
         env.EMBEDDING_MODEL,
+        env.AI,
+        env.EMBEDDING_PROVIDER,
         env.AI_MODEL,
         {
           mbSupabaseUrl: env.MB_SUPABASE_URL,
@@ -522,6 +524,7 @@ export async function sweepPendingTelegramTurns(
           mbProjectId: env.MB_PROJECT_ID,
           voyageApiKey: env.VOYAGE_API_KEY,
           embeddingModel: env.EMBEDDING_MODEL,
+          embeddingProvider: env.EMBEDDING_PROVIDER,
           ai: env.AI,
           cfWorkerModel: env.CF_WORKER_MODEL,
           mcpCloudUrl: env.MCP_CLOUD_URL,
@@ -901,6 +904,8 @@ async function processTelegramMessage(msg: TelegramMessage, env: Env, requestAge
     visitorId,
     env.VOYAGE_API_KEY,
     env.EMBEDDING_MODEL,
+    env.AI,
+    env.EMBEDDING_PROVIDER,
     env.AI_MODEL,
     {
       mbSupabaseUrl: env.MB_SUPABASE_URL,
@@ -908,6 +913,7 @@ async function processTelegramMessage(msg: TelegramMessage, env: Env, requestAge
       mbProjectId: env.MB_PROJECT_ID,
       voyageApiKey: env.VOYAGE_API_KEY,
       embeddingModel: env.EMBEDDING_MODEL,
+      embeddingProvider: env.EMBEDDING_PROVIDER,
       ai: env.AI,
       cfWorkerModel: env.CF_WORKER_MODEL,
       mcpCloudUrl: env.MCP_CLOUD_URL,

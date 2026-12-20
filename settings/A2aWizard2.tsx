@@ -328,7 +328,7 @@ const IDENTITY_SLIDE_FIELDS: Record<string, EditableFieldDef[]> = {
       field: "embeddingProvider",
       label: "Embedding Provider",
       kind: "select",
-      promptHint: "voyage-ai or openai",
+      promptHint: "embeddinggemma (Cloudflare Workers AI, no API key) or voyage-ai",
     },
     { field: "embeddingModel", label: "Embedding Model" },
     {
@@ -3327,6 +3327,32 @@ const A2aWizard2: React.FC<A2aWizard2Props> = ({ invention, onUpdate }) => {
     }
     persist(settingsRef.current);
   }, [persist]);
+  // Changing the embedding provider also sets the model and vector size that
+  // go with it, so the three can never disagree. Saved like any other field.
+  const updateProvider = useCallback(
+    (provider: string) => {
+      setSettings((prev) => {
+        const gemma = provider === "embeddinggemma";
+        const backFromGemma = !gemma && prev.embeddingModel === "embeddinggemma-2";
+        const merged = {
+          ...prev,
+          embeddingProvider: provider,
+          ...(gemma ? { embeddingModel: "embeddinggemma-2", embeddingDimensions: 768 } : {}),
+          ...(backFromGemma
+            ? { embeddingModel: "voyage-4-large", embeddingDimensions: 1024 }
+            : {}),
+        };
+        if (saveTimer.current) window.clearTimeout(saveTimer.current);
+        saveTimer.current = window.setTimeout(async () => {
+          setSaving(true);
+          await persist(merged);
+          setSaving(false);
+        }, 600);
+        return merged;
+      });
+    },
+    [persist],
+  );
   const updateField = useCallback(
     (key: string, value: unknown) => {
       setSettings((prev) => {
@@ -6337,15 +6363,17 @@ const A2aWizard2: React.FC<A2aWizard2Props> = ({ invention, onUpdate }) => {
               <label className={labelCls}>Embedding Provider</label>
               <ThemedSelect
                 value={settings.embeddingProvider || "voyage-ai"}
-                onChange={(v) => updateField("embeddingProvider", v)}
+                onChange={(v) => updateProvider(v)}
                 options={[
+                  { value: "embeddinggemma", label: "EmbeddingGemma 2 (Cloudflare Workers AI)" },
                   { value: "voyage-ai", label: "Voyage AI" },
-                  { value: "openai", label: "OpenAI" },
                 ]}
-              />
+                />
               <p className={`text-[10px] font-mono ${textMuted} mt-1`}>
                 Powers the Chat DB's vector memory (task_messages.embedding) and the
-                offline knowledge-base fallback.
+                offline knowledge-base fallback. EmbeddingGemma 2 runs on Cloudflare Workers
+                AI: no API key, the same model Mother Brain uses locally, 768 dimensions,
+                and its vectors are stored in task_messages.embedding_gemma2.
               </p>
             </div>
             <div>
@@ -6358,67 +6386,78 @@ const A2aWizard2: React.FC<A2aWizard2Props> = ({ invention, onUpdate }) => {
                 placeholder="e.g., voyage-4-large"
               />
             </div>
+            {settings.embeddingProvider === "embeddinggemma" ? (
             <div>
-              <div className="flex items-center gap-2 mb-1">
-                <label className={labelCls + " mb-0!"}>API Key</label>
-                <button
-                  type="button"
-                  data-a2a-nav
-                  className={btnCls + " ml-auto flex items-center gap-1 shrink-0"}
-                  onClick={fetchEmbedding}
-                  disabled={embeddingFetching}
-                  title="Auto-fill from the project's Embedding Configuration (Mother Brain → Project Settings)"
-                >
-                  {embeddingFetching ? (
-                    <Loader2 size={12} className="animate-spin" />
-                  ) : (
-                    <KeyRound size={12} />
-                  )}
-                  {embeddingFetching ? "Fetching…" : "Fetch"}
-                </button>
-              </div>
-              <div className="relative">
-                <input
-                  type={revealedFields.has("embeddingApiKey") ? "text" : "password"}
-                  className={inputCls + " pr-10"}
-                  value={settings.embeddingApiKey || ""}
-                  onChange={(e) => updateField("embeddingApiKey", e.target.value)}
-                  placeholder="API key for embedding provider"
-                />
-                <button
-                  type="button"
-                  data-a2a-nav
-                  className={`absolute right-2 top-1/2 -translate-y-1/2 p-1 ${isLightMode ? "text-gray-500 hover:text-gray-500" : "text-gray-500 hover:text-gray-300"}`}
-                  onClick={() => {
-                    const next = new Set(revealedFields);
-                    if (next.has("embeddingApiKey")) next.delete("embeddingApiKey");
-                    else next.add("embeddingApiKey");
-                    setRevealedFields(next);
-                  }}
-                  title="Toggle visibility"
-                >
-                  {revealedFields.has("embeddingApiKey") ? (
-                    <EyeOff size={14} />
-                  ) : (
-                    <Eye size={14} />
-                  )}
-                </button>
-              </div>
-            </div>
-            <div>
-              <label className={labelCls}>Vector Dimensions</label>
-              <input
-                type="number"
-                className={inputCls + " max-w-[160px]"}
-                value={settings.embeddingDimensions ?? 1024}
-                onChange={(e) =>
-                  updateField("embeddingDimensions", parseInt(e.target.value, 10) || 1024)
-                }
-              />
               <p className={`text-[10px] font-mono ${textMuted} mt-1`}>
-                Must match the chat DB's vector column (default 1024 for voyage-4-large).
+                EmbeddingGemma 2 runs on Cloudflare Workers AI, so it needs no API key.
+                Its vectors always have 768 values, stored in task_messages.embedding_gemma2.
               </p>
             </div>
+            ) : (
+              <>
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <label className={labelCls + " mb-0!"}>API Key</label>
+                  <button
+                    type="button"
+                    data-a2a-nav
+                    className={btnCls + " ml-auto flex items-center gap-1 shrink-0"}
+                    onClick={fetchEmbedding}
+                    disabled={embeddingFetching}
+                    title="Auto-fill from the project's Embedding Configuration (Mother Brain → Project Settings)"
+                  >
+                    {embeddingFetching ? (
+                      <Loader2 size={12} className="animate-spin" />
+                    ) : (
+                      <KeyRound size={12} />
+                    )}
+                    {embeddingFetching ? "Fetching…" : "Fetch"}
+                  </button>
+                </div>
+                <div className="relative">
+                  <input
+                    type={revealedFields.has("embeddingApiKey") ? "text" : "password"}
+                    className={inputCls + " pr-10"}
+                    value={settings.embeddingApiKey || ""}
+                    onChange={(e) => updateField("embeddingApiKey", e.target.value)}
+                    placeholder="API key for embedding provider"
+                  />
+                  <button
+                    type="button"
+                    data-a2a-nav
+                    className={`absolute right-2 top-1/2 -translate-y-1/2 p-1 ${isLightMode ? "text-gray-500 hover:text-gray-500" : "text-gray-500 hover:text-gray-300"}`}
+                    onClick={() => {
+                      const next = new Set(revealedFields);
+                      if (next.has("embeddingApiKey")) next.delete("embeddingApiKey");
+                      else next.add("embeddingApiKey");
+                      setRevealedFields(next);
+                    }}
+                    title="Toggle visibility"
+                  >
+                    {revealedFields.has("embeddingApiKey") ? (
+                      <EyeOff size={14} />
+                    ) : (
+                      <Eye size={14} />
+                    )}
+                  </button>
+                </div>
+              </div>
+              <div>
+                <label className={labelCls}>Vector Dimensions</label>
+                <input
+                  type="number"
+                  className={inputCls + " max-w-[160px]"}
+                  value={settings.embeddingDimensions ?? 1024}
+                  onChange={(e) =>
+                    updateField("embeddingDimensions", parseInt(e.target.value, 10) || 1024)
+                  }
+                />
+                <p className={`text-[10px] font-mono ${textMuted} mt-1`}>
+                  Must match the chat DB's vector column (default 1024 for voyage-4-large).
+                </p>
+              </div>
+              </>
+            )}
           </div>
         ),
       },

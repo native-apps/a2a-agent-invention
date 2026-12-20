@@ -30,6 +30,11 @@ CF_TEMPERATURE = "0.2"
 CF_MAX_TOOLS_PER_ROUND = "4"
 CF_MAX_TOTAL_TOOLS = "10"
 ALLOW_VISITOR_KNOCKS = "true"
+# Embedding for the Chat DB. "embeddinggemma" uses EmbeddingGemma 2 on Workers AI
+# (the AI binding below), which needs no API key. Other values use the
+# VOYAGE_API_KEY secret, as before.
+EMBEDDING_PROVIDER = "voyage-ai"
+EMBEDDING_MODEL = "voyage-4-large"
 
 # Cloudflare Workers AI binding — used as an independent LLM for the offline
 # fallback (when the MCP Gateway is unreachable). This lets the agent

@@ -1332,6 +1332,8 @@ export async function handleNeighborKnock(
           visitorId,
           env.VOYAGE_API_KEY,
           env.EMBEDDING_MODEL,
+          env.AI,
+          env.EMBEDDING_PROVIDER,
           env.AI_MODEL,
           {
             mbSupabaseUrl: env.MB_SUPABASE_URL,
@@ -1340,6 +1342,7 @@ export async function handleNeighborKnock(
             voyageApiKey: env.VOYAGE_API_KEY,
             embeddingModel: env.EMBEDDING_MODEL,
             ai: env.AI,
+            embeddingProvider: env.EMBEDDING_PROVIDER,
             cfWorkerModel: env.CF_WORKER_MODEL,
             mcpCloudUrl: env.MCP_CLOUD_URL,
             aiApiKey: env.AI_API_KEY,

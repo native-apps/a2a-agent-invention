@@ -194,7 +194,8 @@ class SupabaseQueryBuilder {
     return res.json();
   }
 
-  async updateEmbedding<T>(embedding: number[]): Promise<T[]> {
+  /** Store a message's vector. The column must match the model that made it. */
+  async updateEmbedding<T>(embedding: number[], column: "embedding" | "embedding_gemma2" = "embedding"): Promise<T[]> {
     let url = `${this.url}/rest/v1/${this.table}?`;
     for (const f of this._filters) {
       url += `${f}&`;
@@ -209,7 +210,7 @@ class SupabaseQueryBuilder {
         "Content-Type": "application/json",
         Prefer: "return=representation",
       },
-      body: JSON.stringify({ embedding: `[${embedding.join(",")}]` }),
+      body: JSON.stringify({ [column]: `[${embedding.join(",")}]` }),
     });
     if (!res.ok) {
       const err = await res.text();

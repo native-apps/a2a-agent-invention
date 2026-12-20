@@ -115,6 +115,14 @@ export function getSkillName(skillId: string): string {
  * Embed text via Voyage AI API.
  * Returns a float array (1024 dimensions for voyage-4-large).
  */
+/** Vectors for the Chat DB: EmbeddingGemma 2 on Workers AI, or VoyageAI. */
+import {
+  embedText as embedWithProvider,
+  embeddingColumn,
+  matchFunctionName,
+  usesEmbeddingGemma,
+} from "./embedding";
+
 async function embedText(
   text: string,
   apiKey: string,
@@ -257,6 +265,8 @@ async function recallVisitorContext(
   db: SupabaseClient,
   voyageApiKey: string | undefined,
   embeddingModel: string = "voyage-4-large",
+  ai?: Ai,
+  embeddingProvider?: string,
 ): Promise<string> {
   if (visitorIds.length === 0) return ""; // No recall for anonymous visitors
 
@@ -341,16 +351,19 @@ async function recallVisitorContext(
   // Strategy 2: Semantic vector search — finds relevant messages from ANY time.
   // This is long-term memory: can recall a message from months ago if it's
   // semantically related to the current question.
-  if (voyageApiKey) {
+  if (voyageApiKey || usesEmbeddingGemma(embeddingProvider)) {
     try {
-      const queryEmbedding = await embedText(
-        currentMessage,
+      const queryEmbedding = await embedWithProvider(
+        ai,
+        embeddingProvider,
         voyageApiKey,
         embeddingModel,
+        currentMessage,
+        "query",
       );
       const embeddingStr = `[${queryEmbedding.join(",")}]`;
 
-      const result = (await db.rpc("match_visitor_messages", {
+      const result = (await db.rpc(matchFunctionName(embeddingProvider), {
         p_query_embedding: embeddingStr,
         p_visitor_ids: visitorIds,
         p_match_threshold: 0.3,
@@ -878,6 +891,8 @@ export async function handleTaskMessage(
   visitorId?: string,
   voyageApiKey?: string,
   embeddingModel?: string,
+  ai?: Ai,
+  embeddingProvider?: string,
   aiModel?: string,
   fallbackConfig?: FallbackConfig,
   licenseKey?: string,
@@ -932,16 +947,21 @@ export async function handleTaskMessage(
 
   try {
     // === TOTAL RECALL: Embed user message ===
-    if (voyageApiKey && userText.trim()) {
+    if ((voyageApiKey || usesEmbeddingGemma(embeddingProvider)) && userText.trim()) {
       try {
-        const embedding = await embedText(
-          userText,
+        const embedding = await embedWithProvider(
+          ai,
+          embeddingProvider,
           voyageApiKey,
           embeddingModel || "voyage-4-large",
+          userText,
+          "document",
         );
         await db
           .from("task_messages")
-          .then((q) => q.eq("id", messageId).updateEmbedding(embedding));
+          .then((q) =>
+            q.eq("id", messageId).updateEmbedding(embedding, embeddingColumn(embeddingProvider)),
+          );
         console.log(`[recall] Embedded user message for visitor ${visitorId}`);
       } catch (err) {
         console.warn(
@@ -1083,16 +1103,21 @@ export async function handleTaskMessage(
     const agentMessageId = Array.isArray(insertedAgentMsgs)
       ? (insertedAgentMsgs[0] as { id?: string })?.id
       : undefined;
-    if (voyageApiKey && safeResponseText.trim() && agentMessageId) {
+    if ((voyageApiKey || usesEmbeddingGemma(embeddingProvider)) && safeResponseText.trim() && agentMessageId) {
       try {
-        const embedding = await embedText(
-          safeResponseText,
+        const embedding = await embedWithProvider(
+          ai,
+          embeddingProvider,
           voyageApiKey,
           embeddingModel || "voyage-4-large",
+          safeResponseText,
+          "document",
         );
         await db
           .from("task_messages")
-          .then((q) => q.eq("id", agentMessageId).updateEmbedding(embedding));
+          .then((q) =>
+            q.eq("id", agentMessageId).updateEmbedding(embedding, embeddingColumn(embeddingProvider)),
+          );
         console.log(
           `[recall] Embedded agent response for visitor ${visitorId}`,
         );
@@ -1235,6 +1260,7 @@ interface FallbackConfig {
   mbProjectId?: string;
   voyageApiKey?: string;
   embeddingModel?: string;
+  embeddingProvider?: string;
   // Cloudflare Workers AI binding — independent LLM for offline fallback.
   // When the Gateway LLM is unreachable, this synthesizes intelligent
   // responses from Supabase-retrieved knowledge without needing the Gateway.
@@ -1293,8 +1319,10 @@ async function queryProjectKnowledgeBase(
   if (!mbSupabaseUrl || !mbSupabaseServiceKey || !mbProjectId) {
     return null; // Fallback not configured — caller falls through to placeholder
   }
-  if (!config.voyageApiKey) {
-    console.warn("[fallback] VOYAGE_API_KEY missing — cannot embed query");
+  if (!config.voyageApiKey && !usesEmbeddingGemma(config.embeddingProvider)) {
+    console.warn(
+      "[fallback] no embedding provider configured — cannot embed query",
+    );
     return null;
   }
 
@@ -1305,10 +1333,13 @@ async function queryProjectKnowledgeBase(
   // Step 1: Embed the user query (required for vector search)
   let queryEmbedding: number[];
   try {
-    queryEmbedding = await embedText(
-      userMessage,
+    queryEmbedding = await embedWithProvider(
+      config.ai,
+      config.embeddingProvider,
       config.voyageApiKey,
       config.embeddingModel || "voyage-4-large",
+      userMessage,
+      "query",
     );
   } catch (err) {
     console.error(
@@ -1350,7 +1381,9 @@ async function queryProjectKnowledgeBase(
   // 2a. Knowledge memory (facts, decisions, summaries)
   try {
     const memories = (await projectRpc(
-      `match_${mbProjectId}_knowledge_memory`,
+      usesEmbeddingGemma(config.embeddingProvider)
+        ? `match_${mbProjectId}_knowledge_memory_gemma2`
+        : `match_${mbProjectId}_knowledge_memory`,
       {
         query_embedding: embeddingStr,
         match_count: 5,
